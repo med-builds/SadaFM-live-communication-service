@@ -1,4 +1,4 @@
-name: Render daytime health checks
+name: Heroku daytime health checks
 
 on:
   schedule:
@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Check both Render services
+      - name: Check both Heroku services
         shell: bash
         run: |
           check() {
@@ -20,9 +20,9 @@ jobs:
               --connect-timeout 10 --max-time 90 "$1"
           }
 
-          check https://live-communication-service.onrender.com/health/liveness &
+          check https://sadafm-live-service-32476a473f89.herokuapp.com/health/liveness &
           live_pid=$!
-          check https://sadafm-user-service.onrender.com/health/liveness &
+          check https://sadafm-user-service-c940e44af56e.herokuapp.com/health/liveness &
           user_pid=$!
 
           result=0
