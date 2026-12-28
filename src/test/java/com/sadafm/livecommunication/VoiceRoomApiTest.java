@@ -395,6 +395,40 @@ class VoiceRoomApiTest extends ApiTestBase {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void discoveryFillsPagesPastBannedRoomsAndOnlyReturnsVisibleCursors() {
+        for (int n = 0; n < 5; n++) {
+            createRoom("cursor-host-" + n, Map.of(
+                    "title", "Room " + n, "targetLanguage", "zz", "nativeLanguage", "en"));
+        }
+
+        String viewer = "cursor-viewer";
+        // Obtain the actual newest-first order, including ties, then ban the
+        // entire first raw page and one row in the next page.
+        var all = http.retrieve(HttpRequest.GET("/api/v1/voice-rooms?targetLanguage=zz&size=10").bearerAuth(token(viewer)), MAP);
+        var ordered = (List<Map<String, Object>>) all.get("content");
+        for (int i : List.of(0, 1, 3)) {
+            redis.sync().sadd("voiceroom:{" + ordered.get(i).get("id") + "}:banned", id(viewer).toString());
+        }
+        var page = http.retrieve(HttpRequest.GET("/api/v1/voice-rooms?targetLanguage=zz&size=2").bearerAuth(token(viewer)), MAP);
+        var visible = (List<Map<String, Object>>) page.get("content");
+        assertEquals(List.of(ordered.get(2).get("id"), ordered.get(4).get("id")), visible.stream().map(r -> r.get("id")).toList());
+        var cursors = (List<Map<String, Object>>) page.get("cursors");
+        assertEquals(visible.size(), cursors.size());
+        for (int i=0; i<visible.size(); i++) {
+            assertEquals(visible.get(i).get("id"), ((List<?>) cursors.get(i).get("elements")).get(1));
+        }
+        var second = http.retrieve(HttpRequest.GET("/api/v1/voice-rooms?targetLanguage=zz&size=2&afterCreatedAt="
+                + visible.getLast().get("createdAt") + "&afterId=" + visible.getLast().get("id")).bearerAuth(token(viewer)), MAP);
+        assertEquals(List.of(), second.get("content"));
+        assertEquals(List.of(), second.get("cursors"));
+        var other = http.retrieve(HttpRequest.GET("/api/v1/voice-rooms?targetLanguage=zz&size=2")
+                .bearerAuth(token("other-viewer")), MAP);
+        assertEquals(List.of(ordered.get(0).get("id"), ordered.get(1).get("id")),
+                ((List<Map<String, Object>>) other.get("content")).stream().map(r -> r.get("id")).toList());
+    }
+
+    @Test
     void theLanguageFilterIsBoundedLikeTheLanguageItFilters() {
         assertProblem(HttpStatus.BAD_REQUEST, null, () -> listRooms("?targetLanguage=" + "x".repeat(11)));
         assertEquals(List.of(), listRooms("?targetLanguage=" + "x".repeat(10)));

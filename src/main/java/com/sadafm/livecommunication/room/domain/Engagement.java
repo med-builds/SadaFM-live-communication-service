@@ -154,7 +154,14 @@ public final class Engagement {
     @Serdeable
     public record Snapshot(long revision, long serverNow, @Nullable Activity activity, @Nullable Poll poll,
                            @Nullable Choice myPollVote, @Nullable Integer myGuess, boolean microMicEnabled,
-                           @Nullable Gamification gamification) {
+                           @Nullable Gamification gamification,
+                           @JsonInclude(JsonInclude.Include.ALWAYS) @Nullable Invite microMicInvite) {
+        public Snapshot(long revision, long serverNow, @Nullable Activity activity, @Nullable Poll poll,
+                        @Nullable Choice myPollVote, @Nullable Integer myGuess, boolean microMicEnabled,
+                        @Nullable Gamification gamification) {
+            this(revision, serverNow, activity, poll, myPollVote, myGuess, microMicEnabled, gamification, null);
+        }
+
         public Snapshot(long revision, long serverNow, @Nullable Activity activity, @Nullable Poll poll,
                         @Nullable Choice myPollVote, @Nullable Integer myGuess, boolean microMicEnabled) {
             this(revision, serverNow, activity, poll, myPollVote, myGuess, microMicEnabled, null);
