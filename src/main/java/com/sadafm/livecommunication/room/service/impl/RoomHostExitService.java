@@ -1,6 +1,7 @@
 package com.sadafm.livecommunication.room.service.impl;
 
 import com.sadafm.livecommunication.participant.repository.RosterRepository;
+import com.sadafm.livecommunication.notification.service.RoomLiveActivities;
 import com.sadafm.livecommunication.room.domain.RoomEventType;
 import com.sadafm.livecommunication.room.domain.RoomMutationOutboxEntry;
 import com.sadafm.livecommunication.room.domain.VoiceRoom;
@@ -30,6 +31,7 @@ class RoomHostExitService {
     private final RoomMutationOutboxRepository outbox;
     private final RoomEvents events;
     private final ApplicationEventPublisher<VoiceRoomClosed> closedEvents;
+    private final RoomLiveActivities liveActivities;
     private final Clock clock;
 
     @Transactional
@@ -73,6 +75,7 @@ class RoomHostExitService {
 
     private void closeRoomIfActive(UUID roomId) {
         if (rooms.closeIfActive(roomId) > 0) {
+            liveActivities.endRoom(roomId);
             closedEvents.publishEvent(new VoiceRoomClosed(roomId));
             log.info("Closed inactive/finished voice room {}", roomId);
         }

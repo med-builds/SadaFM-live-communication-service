@@ -81,6 +81,12 @@ public class PresenceRepository extends RedisRepository {
         return connection.sync().zrange(key(roomId), 0, -1).stream().map(UUID::fromString).toList();
     }
 
+    /** LiveKit-confirmed presence, excluding the join-pending grace window. */
+    public boolean isConfirmed(UUID roomId, UUID userId) {
+        Double score = connection.sync().zscore(key(roomId), userId.toString());
+        return score != null && score >= CONNECTED;
+    }
+
     public boolean isPresent(UUID roomId, UUID userId) {
         Double lastSeen = connection.sync().zscore(key(roomId), userId.toString());
         return lastSeen != null && lastSeen >= freshnessCutoff().toEpochMilli();
