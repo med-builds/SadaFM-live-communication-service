@@ -4,6 +4,7 @@ import com.sadafm.livecommunication.notification.service.RoomNotificationService
 import com.sadafm.livecommunication.participant.dto.response.RoomSessionResponse;
 import com.sadafm.livecommunication.presence.repository.LeaseRepository;
 import com.sadafm.livecommunication.presence.repository.PresenceRepository;
+import com.sadafm.livecommunication.notification.service.RoomLiveActivities;
 import com.sadafm.livecommunication.room.domain.RoomLiveStats;
 import com.sadafm.livecommunication.room.domain.VoiceRoom;
 import com.sadafm.livecommunication.room.domain.VoiceRoomStatus;
@@ -56,6 +57,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     private final SpeakerProfileExpander speakerExpander;
     private final RoomHostExitService hostExits;
     private final ApplicationEventPublisher<VoiceRoomClosed> closedEvents;
+    private final RoomLiveActivities liveActivities;
     private final RoomMapper mapper;
     private final RoomAccessValidator access;
     private final RoomNotificationService notifications;
@@ -103,6 +105,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         if (rooms.closeIfActive(roomId) == 0) {
             throw ProblemType.VOICE_ROOM_NOT_FOUND.because("Voice room " + roomId + " does not exist or is closed");
         }
+        liveActivities.endRoom(roomId);
         closedEvents.publishEvent(new VoiceRoomClosed(roomId));
         log.info("Closed voice room {} by host {}", roomId, requesterId);
     }
@@ -146,6 +149,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     @CacheInvalidate(value = ACTIVE_ROOM_IDS_CACHE, all = true)
     public void closeRoomIfActive(UUID roomId) {
         if (rooms.closeIfActive(roomId) > 0) {
+            liveActivities.endRoom(roomId);
             closedEvents.publishEvent(new VoiceRoomClosed(roomId));
             log.info("Closed inactive/finished voice room {}", roomId);
         }

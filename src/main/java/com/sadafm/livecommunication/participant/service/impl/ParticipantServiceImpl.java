@@ -1,6 +1,7 @@
 package com.sadafm.livecommunication.participant.service.impl;
 
 import com.sadafm.livecommunication.media.integration.LiveKitGateway;
+import com.sadafm.livecommunication.notification.service.RoomLiveActivities;
 import com.sadafm.livecommunication.participant.domain.AudiencePage;
 import com.sadafm.livecommunication.participant.domain.Participant;
 import com.sadafm.livecommunication.participant.dto.ParticipantMapper;
@@ -64,6 +65,7 @@ class ParticipantServiceImpl implements ParticipantService {
     private final EngagementRepository engagement;
     private final HotSeatMicrophonePolicy microphonePolicy;
     private final BusinessMetrics metrics;
+    private final RoomLiveActivities liveActivities;
 
     @Override
     public RoomSessionResponse joinRoom(UUID roomId, UUID userId) {
@@ -183,6 +185,7 @@ class ParticipantServiceImpl implements ParticipantService {
         access.requireCanKick(room, hostId, targetUserId);
         access.requireInRoom(roomId, targetUserId);
         presence.ban(roomId, targetUserId);
+        liveActivities.endMember(roomId, targetUserId);
         // The ban is already in Redis. Invalidate immediately, even if media cleanup is slow.
         roomFeed.accessChanged(roomId, targetUserId);
         gateway.removeParticipant(roomId, targetUserId);
