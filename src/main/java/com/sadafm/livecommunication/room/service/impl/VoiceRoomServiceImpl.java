@@ -155,9 +155,14 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     public void keepalive(UUID roomId, UUID hostId) {
         VoiceRoom room = getRequiredActiveRoom(roomId);
         access.requireHost(room, hostId, "keep this room alive");
-        leases.clearIdleWarning(roomId);
-        if (presence.count(roomId) <= 1) {
-            leases.refreshSoloTimer(roomId);
+        if (presence.count(roomId) > 1) {
+            leases.clearSoloAndIdleTimers(roomId);
+            return;
+        }
+        // Only a tap during a warning counts, and only the first two grant time (5m, then 10m).
+        // After that the warning is left to expire, which closes the room.
+        if (leases.hasIdleWarning(roomId) && leases.grantSoloExtension(roomId)) {
+            leases.clearIdleWarning(roomId);
         }
     }
 

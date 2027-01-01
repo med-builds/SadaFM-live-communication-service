@@ -3,6 +3,7 @@ package com.sadafm.livecommunication.presence.repository;
 import com.sadafm.livecommunication.shared.config.VoiceRoomProperties;
 import com.sadafm.livecommunication.shared.redis.RedisRepository;
 import io.lettuce.core.KeyValue;
+import io.lettuce.core.ScriptOutputType;
 import io.lettuce.core.SetArgs;
 import io.lettuce.core.api.StatefulRedisConnection;
 import jakarta.inject.Singleton;
@@ -39,6 +40,9 @@ public class LeaseRepository extends RedisRepository {
     private final long hostLeaseTtlSeconds;
     private final long soloRoomTtlSeconds;
     private final long idleWarningTtlSeconds;
+    private final long firstSoloExtensionSeconds;
+    private final long secondSoloExtensionSeconds;
+    private final long stateTtlSeconds;
 
     public LeaseRepository(StatefulRedisConnection<String, String> connection, Clock clock, VoiceRoomProperties properties) {
         super(connection);
@@ -47,6 +51,45 @@ public class LeaseRepository extends RedisRepository {
         this.hostLeaseTtlSeconds = properties.hostLeaseTtl().toSeconds();
         this.soloRoomTtlSeconds = properties.soloRoomTtl().toSeconds();
         this.idleWarningTtlSeconds = properties.idleWarningTtl().toSeconds();
+        this.firstSoloExtensionSeconds = properties.firstSoloExtensionTtl().toSeconds();
+        this.secondSoloExtensionSeconds = properties.secondSoloExtensionTtl().toSeconds();
+        this.stateTtlSeconds = properties.stateTtl().toSeconds();
+    }
+
+    /**
+     * Grants the next solo extension atomically: the first Stay Live tap sets the solo timer to the
+     * first extension, the second to the second, and later taps grant nothing. The counter lives in
+     * {@code voiceroom:{id}:solo-extensions} and is cleared when someone joins or the room closes.
+     *
+     * @return whether an extension was granted
+     */
+    public boolean grantSoloExtension(UUID roomId) {
+        Long granted = connection.sync().eval("""
+                local used = tonumber(redis.call('GET', KEYS[1]) or '0')
+                if used >= 2 then return 0 end
+                used = used + 1
+                redis.call('SET', KEYS[1], used, 'EX', ARGV[3])
+                redis.call('SETEX', KEYS[2], used == 1 and ARGV[1] or ARGV[2], '1')
+                return 1
+                """, ScriptOutputType.INTEGER,
+                new String[]{soloExtensionsKey(roomId), soloKey(roomId)},
+                String.valueOf(firstSoloExtensionSeconds), String.valueOf(secondSoloExtensionSeconds),
+                String.valueOf(stateTtlSeconds));
+        return granted != null && granted == 1;
+    }
+
+    /** Solo minutes the next Stay Live tap would grant; 0 when both extensions are used up. */
+    public int nextSoloExtensionMinutes(UUID roomId) {
+        String used = connection.sync().get(soloExtensionsKey(roomId));
+        int count = used == null ? 0 : Integer.parseInt(used);
+        if (count == 0) {
+            return (int) (firstSoloExtensionSeconds / 60);
+        }
+        return count == 1 ? (int) (secondSoloExtensionSeconds / 60) : 0;
+    }
+
+    public boolean hasIdleWarning(UUID roomId) {
+        return connection.sync().exists(idleWarningKey(roomId)) > 0;
     }
 
     /** Creates the lease unless one is already running (the first disconnect wins). */
@@ -112,12 +155,13 @@ public class LeaseRepository extends RedisRepository {
         connection.sync().del(idleWarningKey(roomId));
     }
 
+    /** Someone joined: the solo countdown and its used extensions start over next time the host is alone. */
     public void clearSoloAndIdleTimers(UUID roomId) {
-        connection.sync().del(soloKey(roomId), idleWarningKey(roomId));
+        connection.sync().del(soloKey(roomId), idleWarningKey(roomId), soloExtensionsKey(roomId));
     }
 
     public void clearRoomLeases(UUID roomId) {
-        connection.sync().del(hostLeaseKey(roomId), soloKey(roomId), idleWarningKey(roomId));
+        connection.sync().del(hostLeaseKey(roomId), soloKey(roomId), idleWarningKey(roomId), soloExtensionsKey(roomId));
     }
 
     /** Parses the key of an expired Redis entry; empty if it is not a lease key. */
@@ -159,5 +203,9 @@ public class LeaseRepository extends RedisRepository {
 
     static String idleWarningKey(UUID roomId) {
         return roomKey(roomId, "idle-warning");
+    }
+
+    static String soloExtensionsKey(UUID roomId) {
+        return roomKey(roomId, "solo-extensions");
     }
 }

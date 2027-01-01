@@ -67,6 +67,12 @@ public class RoomEvents {
                 null, null, null, null, null, null, null));
     }
 
+    /** Solo-room idle warning; {@code extensionMinutes} is what a Stay Live tap grants, 0 when none is left. */
+    public void announceIdleWarning(UUID roomId, UUID hostId, int extensionMinutes) {
+        gateway.broadcastRoomEvent(new RoomRealtimeEvent(RoomEventType.ROOM_IDLE_WARNING, roomId, hostId, clock.instant(),
+                null, null, null, null, null, null, null, null, extensionMinutes));
+    }
+
     public void announceWithExpiry(UUID roomId, RoomEventType type, @Nullable UUID targetUserId, Instant expiresAt) {
         gateway.broadcastRoomEvent(new RoomRealtimeEvent(type, roomId, targetUserId, clock.instant(),
                 null, null, null, null, null, null, expiresAt));
@@ -78,13 +84,13 @@ public class RoomEvents {
             return;
         }
         gateway.broadcastRoomEvent(new RoomRealtimeEvent(type, roomId, null, clock.instant(),
-                null, null, null, null, null, null, null, update));
+                null, null, null, null, null, null, null, update, null));
     }
 
     public void announceTargetedEngagement(UUID roomId, UUID targetUserId, RoomEventType type,
                                            com.sadafm.livecommunication.room.domain.Engagement.Update update) {
         gateway.sendTargetedRoomEvent(roomId, targetUserId, new RoomRealtimeEvent(type, roomId, targetUserId,
-                clock.instant(), null, null, null, null, null, null, null, update));
+                clock.instant(), null, null, null, null, null, null, null, update, null));
     }
 
     public void announceStage(UUID roomId, RoomEventType type, @Nullable UUID targetUserId) {
@@ -199,7 +205,7 @@ public class RoomEvents {
             var update = pendingPolls.remove(roomId);
             if (update != null) {
                 gateway.broadcastRoomEvent(new RoomRealtimeEvent(RoomEventType.POLL_UPDATED, roomId, null,
-                        clock.instant(), null, null, null, null, null, null, null, update));
+                        clock.instant(), null, null, null, null, null, null, null, update, null));
             }
         }
     }

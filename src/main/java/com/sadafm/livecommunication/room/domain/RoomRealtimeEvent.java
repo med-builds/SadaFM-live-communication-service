@@ -23,6 +23,7 @@ import java.util.UUID;
  * @param profileUpdate       the participant's updated profile, for {@code PARTICIPANT_PROFILE_UPDATED}
  * @param commentId           the comment ID for {@code COMMENT_PINNED} and {@code COMMENT_UNPINNED} events
  * @param expiresAt           when a grace lease expires, for {@code SPEAKER_RECONNECTING} and {@code HOST_RECONNECTING}
+ * @param idleExtensionMinutes solo minutes a Stay Live tap grants, for {@code ROOM_IDLE_WARNING}; 0 when no extension is left
  */
 @Serdeable
 public record RoomRealtimeEvent(RoomEventType type, UUID roomId, @Nullable UUID targetUserId, Instant timestamp,
@@ -30,20 +31,21 @@ public record RoomRealtimeEvent(RoomEventType type, UUID roomId, @Nullable UUID 
                                 @Nullable List<ReactionBurst> reactions, @Nullable RoomSettings settings,
                                 @Nullable ParticipantProfileUpdate profileUpdate, @Nullable String commentId,
                                 @Nullable Instant expiresAt,
-                                @Nullable Engagement.Update engagement) {
+                                @Nullable Engagement.Update engagement,
+                                @Nullable Integer idleExtensionMinutes) {
 
     public RoomRealtimeEvent(RoomEventType type, UUID roomId, @Nullable UUID targetUserId, Instant timestamp,
                              @Nullable StageState stage, @Nullable PresenceChange presence,
                              @Nullable List<ReactionBurst> reactions, @Nullable RoomSettings settings,
                              @Nullable ParticipantProfileUpdate profileUpdate, @Nullable String commentId,
                              @Nullable Instant expiresAt) {
-        this(type, roomId, targetUserId, timestamp, stage, presence, reactions, settings, profileUpdate, commentId, expiresAt, null);
+        this(type, roomId, targetUserId, timestamp, stage, presence, reactions, settings, profileUpdate, commentId, expiresAt, null, null);
     }
 
     public RoomRealtimeEvent(RoomEventType type, UUID roomId, @Nullable UUID targetUserId, Instant timestamp,
                              @Nullable StageState stage, @Nullable PresenceChange presence,
                              @Nullable List<ReactionBurst> reactions, @Nullable RoomSettings settings,
                              @Nullable ParticipantProfileUpdate profileUpdate, @Nullable String commentId) {
-        this(type, roomId, targetUserId, timestamp, stage, presence, reactions, settings, profileUpdate, commentId, null, null);
+        this(type, roomId, targetUserId, timestamp, stage, presence, reactions, settings, profileUpdate, commentId, null, null, null);
     }
 }

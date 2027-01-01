@@ -55,8 +55,10 @@ class RoomLifecycleGuardian {
     void onSoloRoomExpired(SoloRoomExpired event) {
         voiceRooms.findActiveRoom(event.roomId()).ifPresent(room -> {
             if (presence.count(room.id()) <= 1 && leases.createIdleWarning(room.id())) {
-                log.info("Solo room {} idle; sending 60s warning to host {}", room.id(), room.hostId());
-                events.announce(room.id(), RoomEventType.ROOM_IDLE_WARNING, room.hostId());
+                int extensionMinutes = leases.nextSoloExtensionMinutes(room.id());
+                log.info("Solo room {} idle; sending 60s warning to host {} (next extension {}m)",
+                        room.id(), room.hostId(), extensionMinutes);
+                events.announceIdleWarning(room.id(), room.hostId(), extensionMinutes);
             }
         });
     }

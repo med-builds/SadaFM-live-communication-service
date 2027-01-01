@@ -1,5 +1,7 @@
 package com.sadafm.livecommunication;
 
+import com.sadafm.livecommunication.participant.service.ParticipantService;
+import com.sadafm.livecommunication.presence.repository.LeaseRepository;
 import com.sadafm.livecommunication.room.repository.RoomMutationOutboxRepository;
 import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.support.ApiTestBase;
@@ -35,6 +37,12 @@ class VoiceRoomApiTest extends ApiTestBase {
 
     @Inject
     RoomMutationOutboxRepository mutationOutbox;
+
+    @Inject
+    LeaseRepository leases;
+
+    @Inject
+    ParticipantService participants;
 
     @Test
     @SuppressWarnings("unchecked")
@@ -485,6 +493,45 @@ class VoiceRoomApiTest extends ApiTestBase {
 
         postEmpty(roomId, "/participants/leave", "host");
         assertProblem(HttpStatus.NOT_FOUND, "voice-room-not-found", () -> getRoom(roomId));
+    }
+
+    @Test
+    void soloKeepaliveGrantsFiveThenTenMinutesThenRefusesAndResetsWhenSomeoneJoins() {
+        String roomId = createRoom("host", "Solo Extensions", 6);
+        UUID room = uuid(roomId);
+        String soloKey = "voiceroom:{" + roomId + "}:solo";
+        String warningKey = "voiceroom:{" + roomId + "}:idle-warning";
+        join(roomId, "host");
+
+        // First warning: Stay live grants 5 solo minutes and clears the warning.
+        assertEquals(5, leases.nextSoloExtensionMinutes(room));
+        assertTrue(leases.createIdleWarning(room));
+        postEmpty(roomId, "/keepalive", "host");
+        assertTrue(redis.sync().ttl(soloKey) > 240 && redis.sync().ttl(soloKey) <= 300,
+                "first extension is 5 minutes, ttl=" + redis.sync().ttl(soloKey));
+        assertEquals(0, redis.sync().exists(warningKey));
+
+        // Second warning: Stay live grants 10 solo minutes.
+        assertEquals(10, leases.nextSoloExtensionMinutes(room));
+        assertTrue(leases.createIdleWarning(room));
+        postEmpty(roomId, "/keepalive", "host");
+        assertTrue(redis.sync().ttl(soloKey) > 540 && redis.sync().ttl(soloKey) <= 600,
+                "second extension is 10 minutes, ttl=" + redis.sync().ttl(soloKey));
+        assertEquals(0, redis.sync().exists(warningKey));
+
+        // Third warning: no extension left, so the warning stays and will close the room on expiry.
+        assertEquals(0, leases.nextSoloExtensionMinutes(room));
+        assertTrue(leases.createIdleWarning(room));
+        long soloTtlBefore = redis.sync().ttl(soloKey);
+        postEmpty(roomId, "/keepalive", "host");
+        assertEquals(1, redis.sync().exists(warningKey));
+        assertTrue(redis.sync().ttl(soloKey) <= soloTtlBefore, "refused keepalive does not extend the solo timer");
+
+        // Someone joining resets the counter: the next solo spell starts at 5 minutes again.
+        participants.handleMediaConnected(room, id("host"));
+        participants.handleMediaConnected(room, id("alice"));
+        assertEquals(5, leases.nextSoloExtensionMinutes(room));
+        assertEquals(0, redis.sync().exists(warningKey));
     }
 
     @Test
