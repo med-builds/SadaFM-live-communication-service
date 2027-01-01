@@ -277,7 +277,8 @@ public class EngagementRepository extends RedisRepository {
 
     public Engagement.Snapshot snapshot(UUID roomId, UUID userId) {
         String encoded = snapshot.execute(connection.sync(), ScriptOutputType.VALUE,
-                new String[]{metaKey(roomId), activityKey(roomId), activityVotesKey(roomId), pollKey(roomId), gamificationKey(roomId), progressOutboxKey(roomId), storyLinesKey(roomId)},
+                new String[]{metaKey(roomId), activityKey(roomId), activityVotesKey(roomId), pollKey(roomId), gamificationKey(roomId), progressOutboxKey(roomId), storyLinesKey(roomId),
+                        inviteKey(roomId, userId), presenceKey(roomId), stageKey(roomId)},
                 userId.toString(), Long.toString(clock.millis()));
         try {
             return json.readValue(encoded, Engagement.Snapshot.class);

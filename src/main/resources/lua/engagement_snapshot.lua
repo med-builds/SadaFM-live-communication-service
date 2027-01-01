@@ -177,11 +177,25 @@ local gamification = nil
 if #players > 0 then
   gamification = {players=players, leaderboard=#leaderboard > 0 and leaderboard or nil}
 end
+-- A pass is private to its recipient. Never scan the room's invite set.
+-- A stale invitation must not reappear after the caller leaves or is seated.
+local ownInvite = cjson.null
+local now = tonumber(ARGV[2])
+if KEYS[8] and KEYS[9] and KEYS[10]
+    and redis.call('HGET', KEYS[1], 'host')
+    and tonumber(redis.call('ZSCORE', KEYS[9], ARGV[1]) or 0) >= now - 30000
+    and not redis.call('ZSCORE', KEYS[10], ARGV[1]) then
+  local encoded = redis.call('GET', KEYS[8])
+  if encoded then
+    local invite = cjson.decode(encoded)
+    if invite.expiresAt > now then ownInvite = invite end
+  end
+end
 return cjson.encode({
   revision=tonumber(redis.call('HGET', KEYS[1], 'revision') or 0), serverNow=tonumber(ARGV[2]),
   activity=activity and publicActivity(cjson.decode(activity)) or nil, poll=poll,
   myGuess=tonumber(redis.call('HGET', KEYS[3], ARGV[1]) or ''),
   myPollVote=redis.call('HGET', KEYS[4], 'v:' .. ARGV[1]) or nil,
   microMicEnabled=redis.call('HGET', KEYS[1], 'microMic') == '1',
-  gamification=gamification
+  gamification=gamification, microMicInvite=ownInvite
 })

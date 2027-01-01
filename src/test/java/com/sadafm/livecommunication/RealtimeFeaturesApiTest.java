@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -795,6 +796,30 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
                 "/stage/invite/" + id("guest"), "member", Map.of("note", "Want to join the conversation?")));
 
         assertEquals(0, gateway.participantConnectionChecks.get());
+    }
+
+    @Test
+    void pendingMicroMicInviteIsRecoverableOnlyByItsRecipient() {
+        String roomId = createRoom("host", "Recover private invite", 3);
+        join(roomId, "host");
+        join(roomId, "guest");
+        join(roomId, "other");
+        gateway.connectedParticipants.add(new Removal(uuid(roomId), id("guest")));
+        postJson(roomId, "/stage/invite/" + id("guest"), "host", Map.of("note", "Your turn"));
+        String url = path(roomId, "/participants/snapshot");
+        var guest = http.retrieve(HttpRequest.GET(url).bearerAuth(token("guest")), MAP);
+        var invite = (Map<?, ?>) ((Map<?, ?>) ((Map<?, ?>) guest.get("snapshot")).get("engagement")).get("microMicInvite");
+        assertEquals("Your turn", invite.get("note"));
+        assertEquals(id("host").toString(), invite.get("inviterId"));
+        for (String viewer : List.of("host", "other")) {
+            var session = http.retrieve(HttpRequest.GET(url).bearerAuth(token(viewer)), MAP);
+            var engagement = (Map<?, ?>) ((Map<?, ?>) session.get("snapshot")).get("engagement");
+            assertTrue(engagement.containsKey("microMicInvite"));
+            assertNull(engagement.get("microMicInvite"));
+        }
+        postJson(roomId, "/stage/invite/respond", "guest", Map.of("id", invite.get("id"), "accept", false));
+        var declined = http.retrieve(HttpRequest.GET(url).bearerAuth(token("guest")), MAP);
+        assertNull(((Map<?, ?>) ((Map<?, ?>) declined.get("snapshot")).get("engagement")).get("microMicInvite"));
     }
 
     @Test

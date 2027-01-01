@@ -47,7 +47,6 @@ import static com.sadafm.livecommunication.shared.config.CommunicationConstants.
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 @Controller("/api/v1/voice-rooms")
@@ -77,16 +76,13 @@ class VoiceRoomController {
                                                     @Nullable @QueryValue Instant afterCreatedAt,
                                                     @Nullable @QueryValue UUID afterId,
                                                     @Nullable @QueryValue String expand) {
-        CursoredPage<VoiceRoomResponse> page = rooms.listActiveRooms(targetLanguage, size, afterCreatedAt, afterId, "speakers".equalsIgnoreCase(expand));
-        // The list itself is shared and cached; bans are per-user, so they are filtered here, after the cache.
-        Set<UUID> banned = roomPresence.bannedRoomIds(userId, page.getContent().stream().map(VoiceRoomResponse::id).toList());
-        if (banned.isEmpty()) {
-            return page;
+        if ((afterCreatedAt == null) != (afterId == null)) {
+            throw ProblemType.INVALID_INPUT.because("Both room cursor values are required");
         }
-        List<VoiceRoomResponse> visible = page.getContent().stream()
-                .filter(room -> !banned.contains(room.id()))
-                .toList();
-        return CursoredPage.of(visible, page.getPageable(), page.getCursors(), null);
+        boolean expandSpeakers = "speakers".equalsIgnoreCase(expand);
+        CursoredPage<VoiceRoomResponse> first = rooms.listActiveRooms(targetLanguage, size, afterCreatedAt, afterId, expandSpeakers);
+        return VisibleRoomPage.fill(first, size, ids -> roomPresence.bannedRoomIds(userId, ids),
+                (scanSize, createdAt, roomId) -> rooms.listActiveRooms(targetLanguage, scanSize, createdAt, roomId, expandSpeakers));
     }
 
     @Get("/{roomId}")
